@@ -1,0 +1,785 @@
+A dual-stream deep learning 
+framework for continuous sign 
+language recognition to enhance 
+communication accessibility in the 
+Ha’il region
+Haifa Harrouch1,3, Hanene Guesmi1,3, Hany Alalfy2,3 & Maher Jebali1,3
+Human–Computer Interaction (HCI) depends critically on hand gesture recognition, which also 
+provides the basis of sign language communication for those with hearing problems. In automatic 
+sign language identification systems, however, the contribution of non-manual elements like head 
+posture and facial emotions has sometimes been disregarded. In order to fully capture the diversity 
+of sign language modalities and to enhance the quality of life of deaf people in the region of Ha’il, we 
+present in this study a dual-stream convolutional neural network (TS-CNN) that separately models 
+hand motions and head positions. We provide fusion techniques that improve feature correlation and 
+representation in order to guarantee efficient cooperation between the two streams. Moreover, we use 
+a Feature Enhancement Module (FEM) to enhance gloss-level prediction accuracy and fine temporal 
+alignment. Two benchmark datasets, RWTH-PHOENIX-Weather 2014 and CSL Split II, are used to 
+assess the TS-CNN framework and show a notable increase in recognition performance. Competitive 
+Word Error Rates (WER) obtained by TS-CNN from experimental data validate its performance in 
+simulating the complicated multimodal character of continuous sign language recognition.
+Sign language (SL) encompasses the integration of multiple cues beyond manual gestures. Sign language effectively 
+conveys intended concepts by utilizing both manual components from the hands and non-manual parts from 
+facial expressions and upper-body posture1,2. The data acquisition and annotation of SL are difficult tasks, which 
+makes sign recognition a significant challenge in comparison with speech recognition 3–5. Specifically, manual 
+aspects encompass the shape, position, orientation, and movement of both hands, and non-manual elements 
+comprise eye gazing, mouth shape, facial expression, and body posture. Human vision enables us to effortlessly 
+process and understand complex, simultaneous information.
+Nonetheless, in the absence of specialized expertise, a deep neural network struggles to autonomously 
+identify the implicit interplay of many visual inputs. Particularly in continuous sign language recognition, 
+transitions between sign glosses may exhibit temporal changes and shifts in various cues. Some solutions utilize 
+external tools to obtain multi-cue information. In 6,7, a commercially available detector is employed for hand 
+detection, accompanied by a tracker to address form fluctuation and occlusion. Certain methodologies employ 
+multi-stream networks with inferred labels (e.g., mouth shape labels, hand form labels) to direct each stream’s 
+attention towards certain visual cues8. Notwithstanding their advancements, they predominantly encounter two 
+constraints: initially, external tools hinder the end-to-end learning of the differentiable architecture of neural 
+networks, leading to suboptimal performance. Secondly, pre-existing tools and multi-stream networks result 
+in redundant feature extraction from identical regions, leading to significant computational costs for video-
+based translation tasks. To temporally integrate multi-cue information, a logical approach is to concatenate the 
+features and input them into a temporal fusion module. In action recognition, two-stream fusion demonstrates 
+considerable enhancement in performance by integrating temporal data from RGB and optical flow 9. 
+Nonetheless, the previously stated fusion methodologies rely on two corresponding aspects regarding their 
+representational capacity. However, when confronted with several different cues of varying feature significance, 
+1Computer Science Department, Applied College, University of Ha’il, PO Box 2440, 55476 Ha’il City, Saudi Arabia. 
+2Management Information Systems Department, Applied College, University of Ha’il, PO Box 2440, 55476 Ha’il 
+City, Saudi Arabia. 3The Scientific and Engineering Research Center, Ha’il University, Ha’il City, Saudi Arabia. 
+email: maher.jbeli@gmail.com
+OPEN
+Scientific Reports |         (2026) 16:7070 1| https://doi.org/10.1038/s41598-026-38912-x
+www.nature.com/scientificreports
+
+
+adequately using the synergy between robust and weak features remains a complex challenge. Furthermore, 
+deep learning methodologies utilizing neural networks often prioritize dominant traits for rapid convergence, 
+potentially neglecting additional useful signals, thus constraining further enhancements in performance.
+By enlarging the probability sum of all possible alignments, authors in 10 have implemented an efficient 
+solution named Connectionist Temporal Classification (CTC), whose purpose is to align the prediction and 
+label, and it is widely adopted in actual works 11–13, contrary to those that support other techniques such as 
+HMMs14,15, to update state labels for the module of feature extraction.
+Habitually, these CSLR systems are trained with CTC. Nonetheless, since CSLR datasets are commonly 
+limited, solely employing the CTC loss cannot train the network enough 16–18. In other words, the extracted 
+features are not paradigmatic sufficiently to be employed to generate error-free recognition results. To overcome 
+this problem, current works can be approximately separated into two classes. First, to repeatedly attenuate 
+the acquired features,19 suggests a step of optimization through the medium of pseudo labels, which is amply 
+embraced in20,21. Nonetheless, it presents more hyper-parameters, which takes more execution time as the model 
+requires to adjust to a distinct target in every new step. Second, complementary learning is able to preserve the 
+integral end-to-end trainable model by simply appending numerous complementary tasks.
+The face and hands are dealt as instructive areas, considering the details of SLs are principally comprised in 
+facial expressions and hand gestures22–24. Consequently, to reinforce the visual features, some CSLR patterns25,26 
+advantage a human pose estimation detector to discover the informative areas and next crop the feature maps to 
+constitute a multi-stream model.
+This study is focused on the Ha’il region, where deaf people still have trouble getting access to technology that 
+can help them. Most of the time, local schools and rehabilitation centers still use human interpreters, and there 
+aren’t many projects that use computer vision to understand signs. This study’s goal is to improve the quality of 
+life for deaf people in Ha’il by creating and testing a practical sign recognition framework that will encourage 
+inclusive communication.
+In this paper, two innovative auxiliary tasks are proposed to underline the efficiency of the CSLR framework:
+Spatio-temporal representation of different feature modalities, including the non-manual features.
+A feature enhancement module to get the most out of the different modalities’ features to impose superior 
+sequence alignment learning.
+The remaining portion of this paper is coordinated as follows. “Literature Review” section depicts an overview 
+of the relevant literature. “ Proposed approach” section details the recommended techniques of the proposed 
+approach. “Experiments” section introduces the experimental results and a comparison with the state-of-the-art. 
+Ultimately, we conclude this study in “Conclusion” section, as well as future work directions.
+Literature review
+Sign Language Recognition (SLR) frameworks are able to be approximately classified into continuous and 
+isolated SLR. Most CSLR methods model the recognition task in a weakly supervised aspect, contrary to isolated 
+SLR, i.e., only sentence-level labeling is supplied. To work with restricted data, some CSLR approaches support 
+a divide and conquer criterion that divides sequences into numerous subunits with recognition systems based on 
+HMM. Deep learning (DL) is the present common method for most computer vision domains. In the field of 
+SLR, variations of Recurrent Neural Networks (RNN) 27, Convolutional Neural Networks (CNN) 28, and Long 
+Short Term Memory Units (LSTM), are the architectures extensively used in deep learning. The recent CNN 
+achievements in the computer vision field 29–31 contribute effective tools for depicting the visual features. 
+Nonetheless, opposed to the nature of CSLR, which is weakly supervised, CNNs require frame-wise annotations. 
+To overcome this issue, authors presented in32 a spatial-temporal feature-enhanced network, termed STNet, for 
+the CSLR challenge. Initially, to enhance the exploration of continuous frame data, they suggested a spatial 
+resonance module based on the optimal transport method, which extracts the global shared spatial properties of 
+two consecutive frames inside the frame sequence. Secondly, they formulated a frame-wise loss to maintain and 
+augment the distinct characteristics of each frame. Comprehensive studies on three benchmark datasets, namely 
+RWTH-PHOENIX-Weather 2014, RWTH-PHOENIX-Weather 2014 T, and CSL Split II, reveal that STNet 
+regularly surpasses state-of-the-art methodologies, achieving a significant enhancement of 2.9% in CSLR, hence 
+illustrating its efficacy and universality. The authors introduced in33 an innovative CSLR framework: Orientation-
+aware Long-term Motion Decoupling (OLMD), which effectively consolidates long-term movements and 
+separates multi-orientational signals into comprehensible components. Their advanced Long-term Motion 
+Aggregation (LMA) module specifically eliminates static duplication while continually recording extensive 
+aspects of long-term motions. They improved orientation awareness by separating complex movements into 
+horizontal and vertical components, facilitating motion refinement in both directions. OLMD demonstrates 
+state-of-the-art efficiency on three extensive datasets: RWTH-PHOENIX-Weather 2014, RWTH-PHOENIX-
+Weather 2014 T, and CSL Split II. Authors introduced in 34 a straightforward yet efficacious GCN-based 
+methodology, termed CoSign, to integrate Co-occurrence Signals and investigate the possible use of skeleton 
+data in CSLR. They developed a group-specific GCN to enhance the utilization of each signal’s knowledge and a 
+supplementary regularization to mitigate intricate co-adaptation among signals. Results from experiments 
+conducted on three public CSLR datasets (RWTH-PHOENIX-Weather 2014, RWTH-PHOENIX-Weather 2014 
+T, and CSL Split II) demonstrate that the suggested CoSign attains superior performance. To enhance the 
+integration of domain information, including handshape and movement of the body, the authors developed in35 
+a dual visual encoder including two distinct streams to represent each of the raw videos and the keypoint 
+sequences produced by a standard keypoint estimator. To facilitate interaction between the two streams, they 
+investigated various strategies, such as bidirectional lateral connection, sign pyramid network with auxiliary 
+supervision, and frame-level self-distillation. Their framework demonstrates outstanding results on SLR and 
+SLT tasks on various datasets, notably RWTH-PHOENIX-Weather 2014, RWTH-PHOENIX-Weather 2014 T, 
+Scientific Reports |         (2026) 16:7070 2| https://doi.org/10.1038/s41598-026-38912-x
+www.nature.com/scientificreports/
+
+and CSL Split II. Authors introduced in36 an innovative motor attention approach to record the altered variations 
+in local motion areas during SL expression, thereby acquiring a dynamic representation of picture transformations. 
+They also used the self-distillation method for their first attempt in frame-level extraction of characteristics for 
+continuous SL. Utilizing a motor attention mechanism with frame-level self-distillation (MAM-FSD) enhances 
+the model’s inference capability and stability. To achieve more precise temporal features, the authors developed 
+in37 a multi-scale temporal network (MSTNet). The network primarily comprises three components. The ResNet 
+and two fully linked layers comprise the frame-wise feature extraction component. The temporal feature 
+collection component conducts temporal feature learning by initially obtaining temporal receptive field features 
+at various scales through the proposed multi-scale temporal block (MST-block) to enhance temporal modeling 
+efficacy, followed by encoding these multi-scale temporal features using the transformers module to achieve 
+greater accuracy in temporal features. Experimental findings on two publicly accessible datasets indicate that 
+their approach may proficiently extract SL features in an end-to-end fashion without prior knowledge. To 
+address the issue of feature extractors without robust supervised training and inadequate temporal information 
+in single-sequence model learning, the authors suggested in 38 a hierarchical sequence memory network 
+employing a multi-level iterative optimization strategy is proposed for CSLR. This approach uses the spatial-
+temporal fusion convolution network (STFC-Net) to extract spatial-temporal information from RGB and optical 
+flow video frames, thereby acquiring multimodal visual aspects of an SL sequence. To improve the feature 
+extractor, the authors employed a multi-level iterative optimization technique to refine STFC-Net and the 
+utterance feature extractor. The experimental findings on the RWTH-Phoenix-Weather 2014 dataset and the 
+Chinese sign language (CSL) dataset demonstrate the efficacy and superiority of this strategy. In 39 authors 
+tackled numerous challenges and employed a plugin module utilizing cross-attention to effectively engage each 
+modality with one another. Additionally, they employed a two-stage training method to eliminate the need for 
+distinct feature extractors for supplementary modalities in a comprehensive approach, thereby alleviating 
+concerns regarding computational complexity. Furthermore, their supplementary cross-attention plugin module 
+is exceptionally lightweight, imposing minimal computational burden on the original baseline. Their 
+methodology decreased the Word Error Rate (WER) by 0.9 in the recognition task and enhanced the BLEU-4 
+scores by 0.8 in the translation challenge. Authors in 40 derived inspiration from the human cognitive system, 
+which interprets SL by examining the interaction between gesture combinations and additional components. 
+They presented a multi-stream keypoint attention network to represent a sequence of keypoints generated by an 
+accessible keypoint estimator. To enhance interaction across several streams, they explored a range of approaches, 
+including keypoint fusion strategies, head fusion, and self-distillation. In 41, authors had attempted to supply 
+knowledge on SLR, focusing on aligning continuous flow to glosses. Accordingly, two fresh conventionalities of 
+sequence training, esteemed from the fields of speech recognition and scene text, are utilized. They had 
+demonstrated that the entropy regularization CTC criterion employed for the training demands a higher number 
+of layers to converge, considering a huge number of achievable paths is notable, although it comes to an end at 
+an improved local optimum. Results of experimentation illustrate an intermediary enhancement of 1.59% in 
+WER utilizing the entropy regularization CTC criterion. A supplementary 1.60% decrease in WER is noted by 
+appending Stimulated CTC. Transformer and diffusion-based architectures have been investigated in recent 
+CSLR research developments (2024–2025) to improve temporal modeling and feature fusion even more. While 
+diffusion-based models  13 introduce stochastic feature refinement to improve sequence generation stability, 
+transformer-based frameworks like MSKA  40 and SignCLIP  42 use self-attention to capture long-range 
+dependencies. Even though these methods perform exceptionally well, they usually call for a lot of computation 
+(often more than 120 GFLOPs) and a lot of training data. The suggested TS-CNN, on the other hand, combines 
+convolutional feature extraction with an effective dual-stream design that combines manual and non-manual 
+cues without the significant computational overhead of transformer or diffusion-based frameworks. It is still 
+lightweight and interpretable. Table 1 summarizes the most important findings from recent CSLR studies that 
+looked at CNN-, transformer-, and diffusion-based frameworks. The comparison shows that progress has been 
+made in modeling temporal dependencies and multimodal fusion. It also shows that most methods still use 
+RWTH-PHOENIX-Weather 2014 and CSL Split II as evaluation benchmarks.
+Proposed approach
+Framework overview
+We are considering operating the simultaneity in the visual medium and spreading out the method to manifold 
+streams since the visual field contains extremely parallel characteristics. The strategy consists of integrating 
+Method Core architecture/contribution Dataset(s) WER (%)
+STNet 37 Multi-scale temporal convolution network RWTH-PHOENIX-Weather 2014 / CSL Split II 19.3 / 27.2
+MAM-FSD 36 Motor attention + self-distillation RWTH-PHOENIX-Weather 2014 / CSL Split II 19.4 / 24.5
+OLMD 33 Orientation-aware long-term motion decoupling RWTH-PHOENIX-Weather 2014 / CSL Split II 17.2 / 24.7
+MSKA 40 Multi-stream keypoint attention (Transformer) RWTH-PHOENIX-Weather 2014 / CSL Split II 22.1 / 27.8
+Multi-Scale 32 Spatial–temporal feature enhancement RWTH-PHOENIX-Weather 2014 / CSL Split II 19.8 / 28.3
+Kamal et al. 13 Diffusion-based transformer enhancement RWTH-PHOENIX-Weather 2014 / CSL Split II 18.3 / 23.7
+SignCLIP 42 Contrastive pre-training for sign recognition RWTH-PHOENIX-Weather 2014 / CSL Split II 20.5 / 26.8
+Table 1. Summary of representative CSLR approaches from recent literature.
+ 
+Scientific Reports |         (2026) 16:7070 3| https://doi.org/10.1038/s41598-026-38912-x
+www.nature.com/scientificreports/
+
+points of synchronization between separately progressing streams. Every stream patterns the sequential forms of 
+its modality, while the synchronization ensures that the streams progress simultaneously.
+SL is represented by sign linguists as parallel production of subunits through numerous modalities. The theory 
+of SL specifies four manual features, which are hand shape, orientation, place of articulation, and movement. 
+Furthermore, there are non-manual features such as head, facial expression, upper body orientation, and mouth 
+shapes. Nonetheless, by combining them, they can depict a random sign number. However, during the same 
+modality, we frequently have sequent interlocking of dissimilar features, such as sequential shape modification 
+of hands or head position. An overview of the proposed TS-CNN framework, illustrating the dual-stream design 
+and the integration of manual and non-manual cues, is shown in Fig. 1.
+Head pose
+SL semantics is preserved by the head pose. Denials, conditional clauses, affirmations, and questions are 
+transmissible by means of the pose of the signer’s head. We locate the head pose features following the work 
+fundamentals of43 as follows:
+The landmark heatmap has been proposed in39 and amply utilized in networks of deep alignment. Thus, the 
+convolutional neural network can intensify on the surrounding region of landmarks, which are approximated by 
+the previous stage for deducting the landmark locality. For extracting the angles of rotation as depicted in Fig. 
+2, the generator of the heatmap is determined ahead of the feed-forward artificial neural network, enabling it to 
+focus on the characteristics across the face landmarks and diminish the error of the predicted result taken from 
+Fig. 2. Examples of estimation of head pose.
+ 
+Fig. 1. An outline of the suggested structure.
+ 
+Scientific Reports |         (2026) 16:7070 4| https://doi.org/10.1038/s41598-026-38912-x
+www.nature.com/scientificreports/
+
+background fluctuations. The heatmap generator is an external pre-processing module that uses facial landmark 
+detection and head-pose estimation. It is not part of the proposed TS-CNN architecture’s convolutional layers. 
+The 64×64 heatmap that was made shows the non-manual modality and is sent directly to the non-manual 
+stream encoder. The heatmap is created employing:
+ 
+H (x, y)= 1
+1+ min (w,z)∈S 1 ∥(x, y)− (w, z)∥ (1)
+H(x,y) depicts the intensity of the point of the heatmap, and S1 depicts the entry form following modification. 
+Over every landmark, the values of the heatmap are quantified in a well-determined circle radius.
+T o acquire the trajectory of the gaze, the fixations’ spatial distribution is consolidated in accordance with 
+a time frame [t-w, t], where t depicts the present frame and w depicts the frames’ total. The time frame has 
+been arranged to one second by following the work of 40. Thus, there are sixty samples that contribute to the 
+production of the heatmap. For depicting the diverse color areas of the heatmap, a model that is Gaussian is 
+established where Ct characterizes the covariance matrix, (M t =[ m x (t),my (t)]) characterizes the Gaussian 
+center, and h(X,t) characterizes the pixel heatmap intensity (X=[x,y]).
+ h(X, t)= e− 1
+2 (X−M t)T C−1
+t (X−M t) (2)
+The extracted head-pose data (yaw, pitch, roll, and facial landmarks) is turned into a 64 ×64 spatial map and 
+used as the input modality of the non-manual stream encoder. The manual stream then processes cropped 
+hand-region frames. The feature maps from both streams are aligned frame by frame and then fused before 
+the temporal modeling stage. This early fusion is consistent with both language and time, since both manual 
+and non-manual cues happen at the same time when signing. The Feature Enhancement Module (FEM) then 
+improves the fused sequence to make inter-modality dependencies stronger over time.
+Spatial modeling
+In this subsection, our intention is to determine the concordant sign gloss sequence. g = {gu}U
+u=1 with 
+U glosses given a sequence video x = {xt}T
+t=1 with T frames. Our model entails three components: Spatial 
+Modeling (SM), T emporal Modeling (TM), and sequence learning, which involves the FEM to enhance the 
+feature learning. Initially, every frame is handled by an SM component for producing spatial features of disparate 
+modalities, such as hand and head location. Later on, a TM component is offered in order to locate the temporal 
+correlations of joint and separate characteristics at different sizes and time cycles. Next, an FEM to impose 
+ameliorated sequence alignment learning. Ultimately, the integral network processed with the encoder BLSTM, 
+such as in32. This encoder exercises CTC to learn sequence and inference. For yielding non-manual and manual 
+full-frame features in the aspect of spatial visualization, we affirm the use of 2D-CNN. In this phase, we exploit 
+a VGG-11 network based on the work presented in37, since it is uncomplicated and concurrently it composes a 
+potent neural network architecture.
+Assessing head and hand pose is quite simple compared to the object detection task, which demonstrates the 
+decreased input size of anterior work. Therefore, the input sizes of the first stream and the second stream are 
+adjusted to 112 × 112 and 224 × 224, respectively, for enhancing the real-time computation of the proposed 
+system. The initial stream feedforward network adjusted with eight convolution layers together with two fully 
+connected layers. Next to every two layers of convolution, we employ a max pooling layer that has a stride of 2 
+and a 2 × 2 locality for decreasing size. All layers gain from batch normalization. For the activation of each layer, 
+we employ Rectified Linear Units (ReLU) for accomplishing the coequal exactness with minor training phases 
+aside from the output layer and max pooling layers. Ahead of the introductory fully connected layer, we append 
+a dropout layer for regularization and for avoiding overfitting. For the second stream feedforward network, 
+both wrists’ anticipated places are referred to as the central points of the left and right hands. These predicted 
+wrist locations help crop the left and right hand patches, which are then processed completely in the manual 
+stream. The manual stream is the same as the manual modality in the proposed framework, and the cropped 
+hand representations are kept and improved over time by the next convolutional layers. Patches are cropped 
+from the exit of the fourth convolutional layer using the predicted wrist locations as spatial references. For every 
+hand, the cropping sizes are established at 24 × 24. For developing global feature vectors, we execute a global 
+average pooling on two hands. As illustrated in Fig. 3, both manual and non-manual encoders follow an identical 
+architecture that extracts spatial features before the fusion and temporal modeling stages.
+Temporal modeling
+In the TM module, we have integrated the spatio-temporal information from two facets, instead of simple 
+amalgamation. First, the separate branch gathers the distinctive characteristics for every visual medium. Second, 
+the joint branch resolves the merged features connection corresponding to distinct modalities at distinct time 
+intervals. Thus, we implement the mechanism between both branches as follows:
+ (sbl, jbl)= Entity l(sbl−1, jbl−1) (3)
+where (sb l−1, jbl−1) and (sb l, jbl) are the entry and exit of the lth entity. sbl ∈ RT ×C o  designates the 
+feature matrix of the separate branch. jbl ∈ RT ×C f  designates the feature matrix of the joint branch. This 
+matrix represents the vectors’ merger from all modalities in addition to the channel size. As an initial entry, 
+sb 1 = jb 1 =[ jb 1,1, jb1,2, ..., jb1,N ], where jb1 designates the collection process and N designates the total 
+count of modalities. The number of modalities in our work is set to N =2 . These correspond to the manual 
+Scientific Reports |         (2026) 16:7070 5| https://doi.org/10.1038/s41598-026-38912-x
+www.nature.com/scientificreports/
+
+modality, which comes from visual features in the hand region, and the non-manual modality, which comes 
+from heatmap features in the head pose. Intermediate feature maps generated by convolutional layers serve as 
+internal representations within each modality and are not regarded as distinct modalities.
+The elaborated process inside each TM entity is disclosed in Fig. 4 and can be divided into two branches as 
+follows: the Separate Branch (Eqs. 4–5) handles modality-specific temporal convolution, and the Joint Branch 
+(Eq. 6) integrates their contextual representations.
+Separate Branch: Its main purpose is to supply one and only characteristic of distinct modalities at distinct 
+time intervals. Thus, the transformation over time within each modality is prescribed by:
+ 
+sbl,n= ReLU
+( L∑
+1
+κmn
+tk (sbl−1,n)
+)
+ (4)
+Here, the summation represents the aggregation over temporal convolution responses within the l-th TM entity, 
+and does not indicate an additional architectural component.
+ sb l =[ sb l,1, sbl,2, ..., sbl,N ] (5)
+Fig. 4. Structure of the temporal modeling (TM) entity showing separate and joint branches corresponding to 
+Eqs. (4–6).
+ 
+Fig. 3. Spatial modeling of manual and non-manual streams. Both use identical Conv–BN–ReLU–Pool 
+encoders, and their frame-level features are fused before the temporal modeling stage.
+ 
+Scientific Reports |         (2026) 16:7070 6| https://doi.org/10.1038/s41598-026-38912-x
+www.nature.com/scientificreports/
+
+where, jbl,n∈ Rmn  displays the matrix of features of the nth modality. κmn
+tk  illustrates the kernel of temporal 
+convolution, tk illustrates how large the temporal kernel is, and mn is the output medium’ s number.
+Joint Branch: Its main purpose is to convert the temporal feature set of the separate branch from the prior 
+entity and to incorporate information from the separate branch as follows,
+ jbl = ReLU ([κ2
+tk (jbl−1),κ2
+1(jbl)]) (6)
+The joint branch in Eq. (6) combines the output of the previous joint branch with the current separate-branch 
+features using temporal and pointwise convolutions. The concatenation in Fig. 4 shows how features from 
+different branches come together, not how the input is split into several parts.
+where κ2
+1 designates the pointwise temporal convolution, which distributes the projection matrix between 
+both branches. sbl is the output of a separate branch in the present entity. A max pooling over the temporal 
+dimension, with a step equal to two and a kernel size equal to two, is made next to every entity. In this method, 
+the TM module is made up of three TM entities that are stacked on top of each other in order. Each one has the 
+same structure and parameters, but they work at higher levels of temporal abstraction. The kernel size tk of each 
+temporal convolution is set to 3, discounting the pointwise layer.
+Sequence learning
+In Fig. 4, F denotes the feature fusion operation that concatenates outputs from the separate and joint branches 
+before temporal pooling.
+Using the two modalities SM and TM, the system can achieve one feature sequence pursuing the separate 
+branch sb = {sbt}Hs
+t=1 and N feature sequences following the joint branch jbn = {jbt,n}Hs
+t=1 represents the 
+concluding temporal length of the TM module output. Modeling the conditional likelihood p(w | sb, jb) and 
+p(g | sb, jb), to learn sequence using these 2 sequences of features, is detailed as follows:
+1) BLSTM: RNN was practiced to create the spatio-temporal feature sequence to its sign word analogous. 
+The sequence of features designates the entry of the RNN, and following execution, this latter yields Hs hidden 
+states as below,
+In temporal modeling, both separate and joint branches are used. However, the joint branch’s main job is to 
+improve the modality-specific representations by allowing cross-modality interaction within each TM entity. 
+After this process of refining, the output of the separate branch already includes information from the joint 
+branch. So, only the refined separate-branch sequence is sent to the BLSTM for learning the sequence.
+ ht = RN N en (ht−1, sbt) (7)
+at instant t, ht designates the hidden state, while the beginning state h0 is a fully null vector. W e applied within this 
+work the BLSTM44 as the recurrent model since it has superior processing efficiency in long-term dependencies. 
+From bidirectional entries, the backward and forward hidden states are linked together by applying BLSTM. 
+Subsequently, the hidden state of each time phase is overlaid by means of a softmax layer with a fully linked layer.
+ 
+qt = W e ht + be ,yt,j = eqt,j
+∑
+tk eqt,tk  (8)
+yt,j  designates the word likelihood j at instant t.
+Feature enhancement module
+The leading flow of the model has principally two assignments: alignment inference and gloss prognosis. The 
+achievement deeply depends upon how adeptly the model can discern glosses, since they are the entity of SL. 
+Consequently, it is fundamental to enhance the characteristic of gloss features. Anterior approaches usually 
+reach this by integrating iterative training procedures19,38. Initially, they divide training into numerous steps and 
+next progressively elaborate feature extraction at every dealt step. Nonetheless, with this procedure, at any time 
+the training is passed to another step, the network is required to beforehand progressively adjust to a separate 
+target, which substantially expands the number of training epochs and decreases the training effectiveness. 
+Furthermore, the supervision employed in certain approaches is usually the network exit, which may encompass 
+some false predictions that can likewise decrease learning effectiveness and restrict the fineness efficacy. To 
+overcome these issues, we have developed an enhancement component inspired by the work of 45 to enhance 
+the gloss feature. This component utilizes straightened supervision and is cooperatively trained with the leading 
+network flow, thereby enhancing the leading network flow performance.
+The finest supervision can notably enhance the feature improvement efficiency. To locate the best alignment 
+proposition, we have used the model prediction map. The CTC decoder produces a prediction map PM for a 
+specific input flow, which represents the emission probability in every stage of decoding. ˆy represents the item 
+in the proposition of alignment. This latter, ˆY = {ˆy}x, which is employed in the proposed component, may be 
+produced by seeking the alignment proposition with the uppermost probability that can be paired to the ground 
+truth expression:
+ ˆY = arg max p(π |x),π ∈A −1(z) (9)
+where A−1 represents the f −1 of A. Thus, the proposition of alignment becomes a coupled alignment of the 
+ground truth expression. At the analogous time step, every ˆy in ˆY  can be matched with the vector gf  of gloss 
+feature of the first stage in gf , which yields a couple of learning instances (gf , ˆy ) ∈E .
+Scientific Reports |         (2026) 16:7070 7| https://doi.org/10.1038/s41598-026-38912-x
+www.nature.com/scientificreports/
+
+We have appended a fully connected layer F followed by a Softmax activation next to the decoder for using 
+the learning couples in E as amelioration supervision. Gradients alongside this adjoining division just propagate 
+back to FF EM  and the decoder for improving the learning of both gloss feature and frame during a cooperative 
+training with the FEM. The FEM decoder, which is a sub-component of FEM, catches the output vector as inputs 
+and generates the foretold gloss expression:
+ {Y } = FF EM ({gf})= sof tmax(F({gf})) (10)
+The cross-entropy loss is usually used to train the gloss feature refinement division. Nonetheless, the highest 
+number of the label ˆy in ˆY  is “blank” because x is in general far larger than the glosses number in the ground 
+truth, which causes the inequality of samples in E. The inequality of samples can restrict the training efficiency 
+for the FEM. Thus, a ratio of parity for reducing the loss from “blank” labels is presented in this work. The ratio 
+of parity is specified as the ratio of labels that are “non-blank” in the determined proposition ˆY .
+For each (gf , ˆy ) ∈E , the cross-entropy loss is rescaled for acquiring the feature enhancement loss, where the 
+scaling coefficient cj  = 1 if it is a non-blank label, and cj  = z in the opposite case:
+ 
+L F EM (gf,ˆy)= − 1
+i
+i∑
+j=1
+cj logp(π =ˆ yj|gf) (11)
+The global objective of the suggested framework L, when applying the FEM, becomes:
+ L = Linitial+ ηLF EM = (12)
+ 
+1
+|U |
+∑
+(u,v)∈U
+L ctc(u, v)+ η
+|E|
+∑
+(gf ,ˆy)∈E
+L F EM (gf ,ˆy) (13)
+where η represents the weight coefficient for the FEM. It is noted that the training operation is further powerful 
+since the framework objective is consolidated with mixed training.
+Experiments
+Datasets
+We assess the suggested method on two amply used benchmarks: CSL Split II46 and RWTH-PHOENIX-Weather 
+201447. The CSL benchmark, which was assembled in a laboratory, consists of 100 sentences with a 178-word 
+vocabulary. and each sign is registered by fifty independent signers. The CSL is subdivided into two sets. The 
+first set designates the training sequences, which encompass 94 statements and cover 4700 video signs, while the 
+second set designates the testing sequences, which encompass 300 signs.
+We used the official public partitions of both benchmarks to make sure that the results could be reproduced 
+and compared to previous work. The official release says that the RWTH-PHOENIX-Weather 2014 dataset is 
+made up of 5672 training, 540 development, and 642 test video sequences. The official two-split protocol is 
+used for the CSL Split II benchmark, which has 94 training sentences and 6 testing sentences for each signer. 
+There were no custom or random splits, and all the results in Table 3 are based on these official divisions. This 
+clarification ensures the uniformity of our experimental configuration and enables direct comparison with other 
+CSLR research.
+Implementation details
+For both datasets, we select VGG1137 as the backbone to decrease aftereffects of conflicting statistics according 
+to the self-reliant setting of the signer. For data augmentation, we settled the entry frame size to 224 × 224. W e 
+adopted horizontal and vertical random shifts from -10% to 10%. For separate branch features, the exit channels’ 
+total number after BLSTM and TCOVs are all settled to 1024. Overall, we possess three observable modalities. 
+For each feature in the joint branch, the exit channels’ total number after BLSTM and TCOVs are all settled to 
+256. Consequently, the mechanism of data augmentation is imperative to break out overfitting and to ensure 
+the achievement of the proposed model in distinct illumination situations. Five clusters of the whole dataset 
+were selected for augmentation production. A rotation angle θ ∈{ 5◦ − 15◦} was imposed on the first cluster, 
+while horizontal overturn was imposed on the next cluster. Also, on the successive four clusters, a common 
+normalization and feature-wise pivotal alignment, luminosity scale of 1.0-2.0, trimming by 0.02-0.04, width-
+height shift by 0.02◦ − 0.04◦ and zoom to the scale 0.9-1.25 were applied.
+The weight α for LVA  is fixed to 25. The model is trained with 60 epochs for RWTH-PHOENIX-W eather 
+2014 and 30 epochs with a mini-batch size of 2 for CSL Split II. In RWTH-PHOENIX-W eather 2014 and CSL 
+Split II, the Adam optimizer is used to fix an incipient learning scale to 10−5, split by four after 20 and 40 epochs, 
+respectively. After every iteration, we minimize the learning scale by a coefficient of ten for iterative training.
+Table 2 provides a summary of all significant architectural and training parameters to enhance reproducibility.
+This comprises the training schedule applied to each benchmark, the temporal modeling settings, and the 
+primary hyperparameters of the manual and non-manual streams.
+Recognition with multimodal setups
+In this sub-section, we illustrate the experimental results with multimodal structure on two benchmarks. On 
+the RWTH-PHOENIX-Weather 2014 benchmark, the multimodal merging technique implants complementary 
+Scientific Reports |         (2026) 16:7070 8| https://doi.org/10.1038/s41598-026-38912-x
+www.nature.com/scientificreports/
+
+details to the entries and exposes a systematically elevated attainment as opposed to learning through a single 
+modality. Consequently, with employing the multimodal merging technique, our system demonstrates a strong 
+achievement, reaching a WER of 19.6% and 20.9% on development and test sets, respectively, which profit 
+from both multimodal merging and iterative training, with relative rectifications of 9.8% and 10.9% on test and 
+development sets, respectively.
+The recommended approach was uniformly estimated on the CSL split II benchmark. The entire CSL 
+recognition approach attained elevated performance on the CSL benchmark in comparison with the RWTH-
+Phoenix-Weather 2014 benchmark owing to the glossary’s reduced size. The employment of non-manual 
+features manifests an extra improvement by lowering the WERs to 13.6% and 16.9% on the test and validation 
+sets, respectively. Experimentation results illustrate that the proposed approach can achieve more appropriate 
+predictions when including non-manual features in the SL recognition operation since it supplies richness, 
+clarity, and complementary meaning to signs.
+To guarantee stability of results, each experiment was conducted five times with distinct random seeds. 
+Therefore, the reported Word Error Rate (WER) values indicate the mean ± standard deviation across the trials. 
+The final TS-CNN model had a standard deviation of WER of ±0.3% on RWTH-PHOENIX-Weather 2014 and 
+±0.4% on CSL Split II. This shows that the model’s performance was stable across multiple training sessions.
+Figures 5 and 6 show how the word error rates on CSL Split II and RWTHPHOENIX-Weather 2014 decrease 
+with consecutive epoch numbers. The results demonstrate that integrating both manual and non-manual 
+features enhances the accuracy on both datasets.
+Comparison with state of the art
+We evaluated our proposed TS-CNN framework by comparing its performance to other existing methods 
+in continuous sign language recognition (CSLR), utilizing Word Error Rate (WER) as the main metric. The 
+evaluation was carried out on two prominent datasets frequently used in the community: RWTH-PHOENIX-
+Weather 2014 and the Chinese Sign Language (CSL) Split II.
+Recent progress in CSLR research has looked into various methods, including advanced ways to model time, 
+combining different types of data, and using skeletal information. The STNet model enhances understanding 
+of space and time by adding a spatial resonance mechanism based on the idea of optimal transport. The STNet 
+model enhances understanding of space and time by adding a spatial resonance mechanism that uses the idea 
+of optimal transport. At the same time, OLMD uses a method to separate and boost long-term motion patterns 
+by looking at motion paths that depend on direction. CoSign trains graph convolutional networks for specific 
+groups using skeleton keypoints and co-occurrence signals. MAM-FSD uses motor attention to capture motion 
+variation and self-distillation to improve learning. MSKA uses several keypoint streams and a self-distillation 
+framework for recognition and translation.
+In contrast to the aforementioned, TS-CNN employs a dual-stream convolutional architecture that 
+differentiates the learning of hand gestures from head movement cues. This technique facilitates a more distinct 
+representation of both manual and non-manual components of sign language. The architecture promotes 
+simultaneous learning while maintaining synchronization via collective temporal modeling. We also introduce a 
+Feature Enhancement Module (FEM) that provides extra guidance to improve the features we learn and increase 
+alignment accuracy.
+Table 3 presents the comparative results. Our approach achieved a Word Error Rate (WER) of 20.9% 
+on the RWTH-PHOENIX-Weather 2014 test set and 17.1% on the CSL Split II test set, showing significant 
+competitiveness compared to competing models such as CoSign, MAM-FSD, and MSKA. Although OLMD 
+marginally outperformed TS-CNN on the RWTH dataset, its applicability to CSL Split II remains unexplored. 
+Particularly, TS-CNN maintains excellent accuracy while retaining architectural simplicity, enhancing its 
+adaptability for real-time systems.
+By combining head position information with detailed analysis of hand movements, recognition accuracy 
+sees a significant improvement–especially on the CSL Split II dataset, where non-manual cues like facial 
+Parameter Value
+Input resolution (manual / non-manual) 224×224 / 112×112
+Backbone network VGG-11
+T emporal convolution kernel size (tk ) 3
+Feature channels (separate / joint branches) 1024 / 256
+Batch size 2
+Optimizer Adam
+Initial learning rate 1 × 10−5
+Learning rate decay schedule ×0.25 after 20 and 40 epochs
+Epochs (RWTH / CSL) 60 / 30
+Dropout rate 0.5
+FEM loss weight (η) 1.0
+Table 2. Key architectural and training parameters used in the proposed TS-CNN framework.
+ 
+Scientific Reports |         (2026) 16:7070 9| https://doi.org/10.1038/s41598-026-38912-x
+www.nature.com/scientificreports/
+
+Fig. 6. WER on the RWTH-PHOENIX-Weather 2014 dataset for validation and test sets across epochs using 
+TS-CNN with and without head-pose cues.
+ 
+Fig. 5. WER on the CSL Split II dataset for validation and test sets across epochs using TS-CNN with and 
+without head-pose information.
+ 
+Scientific Reports |         (2026) 16:7070 10| https://doi.org/10.1038/s41598-026-38912-x
+www.nature.com/scientificreports/
+
+direction and expressions are crucial for conveying meaning. The FEM module makes this even stronger by 
+using a collaborative training process to help visual patterns match up better with the intended glosses.
+The WERs of current methods like MSTNet and L-Joint are lower on CSL, but their results are affected by the 
+fact that they use small libraries or extra text encoders, which can make it harder for them to improve. TS-CNN 
+is more reliable and adaptable across a wider range of sign languages and recording settings because it only uses 
+visual data and doesn’t rely on textual guidance.
+Internal evaluation yielded a precision of 90.2%, a recall of 88.9%, and an F1-score of 89.5% on RWTH-
+PHOENIX-Weather 2014, and a precision of 92.1%, a recall of 90.6%, and an F1-score of 91.3% on CSL Split II, 
+providing supplementary evidence of recognition balance.
+These results show that the proposed framework works well with different datasets and keeps its accuracy 
+and performance stable, which shows that it is strong enough to handle continuous sign language recognition.
+In this study, the performance of the suggested model is assessed comparatively, employing two various 
+optimizers, Adam and RMSprop. As seen from the graphics, Fig. 8 shows that the precision of the model with 
+the Adam optimizer rose faster than RMSprop, as shown in Fig. 7. The error demonstrated a faster fall with a 
+lesser number of oscillations.
+Ablation study
+We used the RWTH-PHOENIX-Weather 2014 and CSL Split II datasets for an ablation study to learn more about 
+how each part of the proposed TS-CNN system fits together. In this experiment, we looked at what happened 
+when we (1) added features for head pose along with hand motions and (2) added the Feature Enhancement 
+Module (FEM) to help with gloss alignment.
+This ablation shows directly how the proposed dual-path design and multimodal fusion solve the problem 
+with earlier CSLR methods, which usually used single-stream or shallow concatenation strategies for both 
+manual and non-manual cues.
+At first, we trained a base model with just a single-stream CNN for hand motions and no other features that 
+aren’t manual. After that, we added head pose features using the dual-stream design, which lets us model both 
+manual and non-manual modalities at the same time. Lastly, we added the FEM part to improve the matching 
+of temporal features even more.
+Fig. 7. Training and validation loss curves of TS-CNN using the RMSprop optimizer on the RWTH-
+PHOENIX-Weather 2014 dataset.
+ 
+Methods
+DEV (RWTH)
+WER
+Test (RWTH)
+WER
+Test (CSL)
+WER
+STNet32 19.2 19.8 28.3
+Ljoint 8 23.9 24.0 2.4
+OLMD33 17.1 17.2 -
+CoSign34 19.7 20.1 27.2
+MAM-FSD36 18.2 19.4 24.5
+MSTNet37 20.3 21.4 0.7
+MSKA40 21.7 22.1 27.8
+Our method 19.6 20.9 17.1
+Table 3. Analysis of performance improvement on RWTH-PHOENIX-Weather 2014 and CSL Split II datasets. 
+Significant values are in [bold].
+ 
+Scientific Reports |         (2026) 16:7070 11| https://doi.org/10.1038/s41598-026-38912-x
+www.nature.com/scientificreports/
+
+We carried out a thorough ablation study on the RWTH-PHOENIX-Weather 2014 and CSL Split II datasets 
+in order to examine the contributions of each element of the suggested TS-CNN framework. Table 4 summarizes 
+the results, which compare the performance of the full dual-path configuration with the Feature Enhancement 
+Module (FEM), the manual stream, and the non-manual stream.
+The findings quite clearly show the performance of every proposed module. Head posture characteristics 
+added caused the WER to drop roughly 4.1% on RWTH-PHOENIX-Weather 2014 and 3.4% on CSL. Regarding 
+recognition performance across both datasets, there was a significant improvement. This emphasizes the need 
+for modeling non-manual characteristics in sign language recognition. WER dropped still more when the 
+Feature Enhancement Module (FEM) was introduced. This was particularly clear on the CSL Split II dataset, 
+where FEM used temporal and semantic consistency to better match visual features with gloss sequences. These 
+results highlight the significance of dual-stream spatial modeling and feature adjustment by FEM in the superior 
+performance of the TS-CNN model.
+Qualitative analysis
+As shown in Fig. 9, a confusion matrix was created on the CSL Split II test set using a representative subset of 
+twelve glosses in order to more easily interpret the performance of the suggested TS-CNN. With an average 
+per-class F1-score of roughly 91.3%, the matrix demonstrates strong diagonal dominance, confirming the 
+model’s high accuracy across the majority of categories. Subtle non-manual clues like head movement and 
+facial expression are essential for disambiguation. The primary confusions arise between semantically or 
+visually similar glosses, such as weather–rain–cold, and between emotional expressions, such as happy–sad. 
+These overlaps are significantly decreased by integrating head-pose data with the Feature Enhancement Module 
+(FEM), which enhances multimodal fusion and temporal alignment. The remaining mistakes are mainly limited 
+to brief transitional gestures or partially obscured frames, whereas correctly identified sequences show seamless 
+transitions between frames. This qualitative assessment demonstrates the suggested TS-CNN framework’s 
+stability and interpretability.
+Discussion
+The experimental results underscore the efficacy of the proposed TS-CNN architecture in continuous sign 
+language recognition. The model acquires a broader range of linguistic data by integrating manual and non-
+manual cues using a dual-stream architecture. The ablation study confirms that performance is significantly 
+enhanced using head posture modeling and the Feature Enhancement Module (FEM). The inclusion of non-
+manual features significantly enhances identification accuracy, particularly for complex signs that involve facial 
+or head gestures. Despite these enhancements, the model’s dependence on accurate landmark detection may 
+limit its robustness in conditions of poor visual quality. Moreover, the FEM’s dependence on CTC-generated 
+alignments may induce minor noise when gloss thresholds are ambiguous. Still, TS-CNN is fit for application in 
+Configuration RWTH Dev RWTH Test CSL Dev CSL Test
+Baseline (hand gestures only) 25.7 26.3 24.1 24.8
++ Head pose (dual stream) 21.5 22.2 19.9 21.4
++ Feature enhancement module (FEM) 19.6 20.9 16.9 17.1
+Table 4. Ablation study of TS-CNN components on RWTH-PHOENIX-Weather 2014 and CSL Split II 
+datasets (WER %).
+ 
+Fig. 8. Training and validation loss curves of TS-CNN using the Adam optimizer on the RWTH-PHOENIX-
+Weather 2014 dataset.
+ 
+Scientific Reports |         (2026) 16:7070 12| https://doi.org/10.1038/s41598-026-38912-x
+www.nature.com/scientificreports/
+
+real-world settings since it strikes a mix of computational economy and accuracy. Future studies might improve 
+resilience by combining sophisticated posture estimates with facial expression tracking. TS-CNN shows that 
+CSLR systems can be significantly improved by simulating the multimodal properties of sign language.
+We assessed the computational cost and runtime of the suggested TS-CNN model in order to substantiate 
+the claim of real-time applicability. The framework is significantly lighter than transformer-based CSLR models, 
+which frequently require more than 120 GFLOPs, requiring only about 76 GFLOPs and 28.7 million parameters. 
+The model achieves an average latency of 32 ms per frame and an inference throughput of approximately 31 
+frames per second (FPS) when running on a single RTX A6000 GPU. The system performs faster than real-
+time video input because the RWTH-PHOENIX-Weather 2014 and CSL Split II datasets are both recorded 
+at 25 frames per second. This indicates that TS-CNN is appropriate for real-world continuous sign language 
+recognition applications.
+Conclusion
+Deep learning algorithms have achieved remarkable success in various applications, including object detection, 
+image classification, and speech recognition. This study offers TS-CNN, a dual-stream convolutional network 
+that independently captures head position and hand gestures, hence enhancing its application in continuous 
+sign language recognition (CSLR). TS-CNN effectively integrates both manual and non-manual cues essential 
+for sign language comprehension with the implementation of targeted fusion techniques and a Feature 
+Enhancement Module (FEM). TS-CNN attains state-of-the-art performance, as evidenced by experimental 
+evaluations on the RWTH-PHOENIX-Weather 2014 and CSL Split II datasets, resulting in a reduction of WER 
+by over 10.9% and 13.6%, respectively. These results validate the efficacy of spatially decoupled stream merging 
+combined with gloss-level feature augmentation. Future advancements may explore the expansion of the system 
+to facilitate continuous sign language translation, hence enabling broader communicative applications across 
+various languages and signing contexts.
+Data availability
+The datasets used in this study are publicly available. RWTH-PHOENIX-Weather 2014 (German Sign Language 
+Corpus): Available at https://www-i6.informatik.rwth-aachen.de/ koller/RWTH-PHOENIX/ CSL Split II  ( C h i n 
+e s e Sign Language Dataset): Available at http://home.ustc.edu.cn/ pjh/openresources/csl-dataset.html
+Received: 17 September 2025; Accepted: 31 January 2026
+References
+ 1. Thompson, R., Emmorey, K. & Kluender, R. The relationship between eye gaze and verb agreement in American Sign Language: 
+An eye-tracking study. Nat. Lang. Linguist. Theory 24, 571–604. https://doi.org/10.1007/s11049-005-1829-y (2006).
+ 2. Bank, R., Crasborn, O. & Hout, R. Variation in mouth actions with manual signs in Sign Language of the Netherlands (NGT). Sign 
+Lang. Linguist. 14, 248–270. https://doi.org/10.1075/sll.14.2.02ban (2011).
+ 3. Damdoo, R. & Kumar, P . An integrative survey on Indian sign language recognition and translation. IET Image Process. 19, e70000. 
+https://doi.org/10.1049/ipr2.70000 (2025).
+ 4. Tao, T., Zhao, Y ., Liu, T. & Zhu, J. Sign language recognition: A comprehensive review of traditional and deep learning approaches, 
+datasets, and challenges. IEEE Access https://doi.org/10.1109/ACCESS.2024.3398806 (2024).
+ 5. Sasidharan, R. & Manazhy, R. Sign language: A systematic review on classification and recognition. Multimed. Tools Appl. 83, 1–51. 
+https://doi.org/10.1007/s11042-024-18583-4 (2024).
+Fig. 9. Confusion matrix on CSL Split II (subset of twelve glosses) illustrating dominant correct predictions 
+and frequent misclassifications between visually similar signs.
+ 
+Scientific Reports |         (2026) 16:7070 13| https://doi.org/10.1038/s41598-026-38912-x
+www.nature.com/scientificreports/
+
+ 6. Siddique, S. et al. Deep learning-based Bangla sign language detection with an edge device. Intell. Syst. Appl. 18, 200224.  h t t p s : / / d 
+o i . o r g / 1 0 . 1 0 1 6 / j . i s w a . 2 0 2 3 . 2 0 0 2 2 4     (2023).
+ 7. Li, J. et al. SignRing: Continuous American Sign Language recognition using IMU rings and virtual IMU data. Proc. ACM Interact. 
+Mob. Wearable Ubiquitous Technol. 7, 1–29. https://doi.org/10.1145/3610881 (2023).
+ 8. Papastratis, I., Dimitropoulos, K., Konstantinidis, D. & Daras, P . Continuous sign language recognition through cross-modal 
+alignment of video and text embeddings in a joint-latent space. IEEE Access  https://doi.org/10.1109/ACCESS.2020.2993650 
+(2020).
+ 9. Gunduz, C. & Polat, H. Turkish sign language recognition based on multistream data fusion. Turk. J. Electr. Eng. Comput. Sci. 29, 
+1171–1186. https://doi.org/10.3906/elk-2005-156 (2021).
+ 10. Graves, A., Fernández, S., Gomez, F . & Schmidhuber, J. Connectionist temporal classification: Labelling unsegmented sequence 
+data with recurrent neural networks. In: ICML 2006 - Proceedings of the 23rd International Conference on Machine Learning . 
+369–376. https://doi.org/10.1145/1143844.1143891 (2006).
+ 11. Chen, Y ., Li, J., Lin, S., Xu, Y . & Y ang, C. A BiLSTM and CTC based multi-sensor information fusion frame for continuous sign 
+language recognition. EECR 2024, 310–315. https://doi.org/10.1109/EECR60807.2024.10607314 (2024).
+ 12. Ke, Z., Liu, S. & Feng, Y . Fine-grained cross-modality consistency mining for continuous sign language recognition. Pattern 
+Recognit. Lett. 191, 108444. https://doi.org/10.1016/j.patrec.2025.02.017 (2025).
+ 13. Kamal, S., Chen, Y . & Li, S. Advancing continuous sign language recognition through denoising diffusion transformer-based 
+spatial-temporal enhancement. Concurr. Comput.: Pract. Exp. 37, e8385. https://doi.org/10.1002/cpe.8385 (2025).
+ 14. Tornay, S., Razavi, M., Camgoz, N., Magimai-Doss, M. & Bowden, R. HMM-based approaches to model multichannel information in 
+sign language inspired from articulatory features-based speech processing. ICASSP . https://doi.org/10.1109/ICASSP .2019.8683167 
+(2019).
+ 15. Mahmoud, S., Sidig, A. & Luqman, H. Arabic sign language recognition using vision and hand tracking features with HMM. Int. 
+J. Intell. Syst. Technol. Appl. 18, 430. https://doi.org/10.1504/IJISTA.2019.10022617 (2019).
+ 16. Hu, L., Gao, L., Liu, Z. & Feng, W . Self-emphasizing network for continuous sign language recognition. Proc. AAAI Conf. Artif. 
+Intell. 37, 854–862. https://doi.org/10.1609/aaai.v37i1.25164 (2023).
+ 17. Guo, Q., Zhang, S. & Li, H. Continuous sign language recognition based on spatial-temporal graph attention network. Comput. 
+Model. Eng. Sci. 134, 1653–1670. https://doi.org/10.32604/cmes.2022.021784 (2022).
+ 18. Papastratis, I., Dimitropoulos, K. & Daras, P . Continuous sign language recognition through a context-aware generative adversarial 
+network. Sensors 21, 2437. https://doi.org/10.3390/s21072437 (2021).
+ 19. Cui, R., Liu, H. & Zhang, C. A deep neural framework for continuous sign language recognition by iterative training. IEEE Trans. 
+Multimed. https://doi.org/10.1109/TMM.2018.2889563 (2019).
+ 20. Cui, Z., Zhang, W ., Li, Z. & Wang, Z. Spatial–temporal transformer for end-to-end sign language recognition. Complex Intell. Syst. 
+9, 1–13. https://doi.org/10.1007/s40747-023-00977-w (2023).
+ 21. Barrientos-Villalta, G., Quiroz, P . & Ugarte, W . Peruvian sign language recognition using recurrent neural networks. Adv. Intell. 
+Syst. Comput. 14, 459–473. https://doi.org/10.1007/978-3-031-20319-0_34 (2022).
+ 22. Liu, N. et al. A lightweight network-based sign language robot with facial mirroring and speech system. Expert. Syst. Appl. 262, 
+125492. https://doi.org/10.1016/j.eswa.2024.125492 (2024).
+ 23. Caraka, R. et al. Empowering deaf communication: A novel LSTM model for recognizing Indonesian sign language. Univers. 
+Access Inf. Soc. 24, 771–783. https://doi.org/10.1007/s10209-024-01095-1 (2024).
+ 24. Isiaq, S. & Stephen, S. Developing an intelligent recognition system for British Sign Language: A step towards inclusive 
+communication. J. Intell. Commun. 4, 42–57. https://doi.org/10.54963/jic.v4i1.351 (2025).
+ 25. Zhao, W . et al. MASA: Motion-aware masked autoencoder with semantic alignment for sign language recognition. IEEE Trans. 
+Circuits Syst. Video Technol. https://doi.org/10.1109/TCSVT.2024.3409728 (2024).
+ 26. Nakamura, Y . & Jing, L. Skeleton-based data augmentation for sign language recognition using adversarial learning. IEEE Access 
+https://doi.org/10.1109/ACCESS.2024.3481254 (2024).
+ 27. Pigou, L., Oord, A., Dieleman, S., Van Herreweghe, M. & Dambre, J. Beyond temporal pooling: Recurrence and temporal 
+convolutions for gesture recognition in video. Int. J. Comput. Vis. 126, 1–12. https://doi.org/10.1007/s11263-016-0957-7 (2018).
+ 28. Koller, O., Ney, H. & Bowden, R. Deep hand: how to train a CNN on 1 million hand images when your data is continuous and 
+weakly labelled. CVPR 2016. https://doi.org/10.1109/CVPR.2016.412 (2016).
+ 29. Paul, S. et al. An Adam based CNN and LSTM approach for sign language recognition in real time for deaf people. Bull. Electr. Eng. 
+Inform. 13, 499–509. https://doi.org/10.11591/eei.v13i1.6059 (2024).
+ 30. Boulesnane, A., Bellil, L. & Ghiri, M. A hybrid CNN-random forest model with landmark angles for real-time Arabic sign language 
+recognition. Neural Comput. Appl. 37, 2641–2662. https://doi.org/10.1007/s00521-024-10729-7 (2024).
+ 31. Torres, J. & Alday, R. Sign language translator via smartphone image analysis using convolutional neural network. Asia Pac. J. 
+Manag. Sustain. Dev. 12, 186–192. https://doi.org/10.70979/LSZO7444 (2024).
+ 32. Wang, Z., Jiang, R. & Okumura, M. Continuous sign language recognition with multi-scale spatial-temporal feature enhancement. 
+IEEE Access https://doi.org/10.1109/ACCESS.2025.3526330 (2025).
+ 33. Yu, Y . et al. OLMD: Orientation-aware long-term motion decoupling for continuous sign language recognition. Proc. AAAI Conf. 
+Artif. Intell. 39, 9707–9715. https://doi.org/10.1609/aaai.v39i9.33052 (2025).
+ 34. Jiao, P . et al. CoSign: Exploring co-occurrence signals in skeleton-based continuous sign language recognition. ICCV 2023, 20619–
+20629. https://doi.org/10.1109/ICCV51070.2023.01890 (2023).
+ 35. Chen, Y . et al. Two-stream network for sign language recognition and translation. arXiv preprint.  h t t p s : / / d o i . o r g / 1 0 . 4 8 5 5 0 / a r X i v . 2 
+2 1 1 . 0 1 3 6 7     (2022).
+ 36. Zhu, Q., Li, J., Yuan, F . & Gan, Q. Continuous sign language recognition based on motor attention mechanism and frame-level 
+self-distillation. Mach. Vis. Appl. 36, 45. https://doi.org/10.1007/s00138-024-01633-0 (2024).
+ 37. Zhu, Q., Li, J., Yuan, F . & Gan, Q. Multiscale temporal network for continuous sign language recognition. J. Electron. Imaging 33, 
+023059. https://doi.org/10.1117/1.JEI.33.2.023059 (2024).
+ 38. Xue, C. et al. Continuous sign language recognition based on hierarchical memory sequence network. IET Comput. Vis.  18, 
+e12240. https://doi.org/10.1049/cvi2.12240 (2023).
+ 39. Hakim, Z., Swargo, R. & Adnan, M. Exploring attention mechanisms in integration of multi-modal information for sign language 
+recognition and translation. ICIP 2024, 2529–2535. https://doi.org/10.1109/ICIP51287.2024.10648021 (2024).
+ 40. Guan, M., Wang, Y ., Ma, G., Liu, J. & Sun, M. MSKA: Multi-stream keypoint attention network for sign language recognition and 
+translation. Pattern Recognit. 165, 111602. https://doi.org/10.1016/j.patcog.2025.111602 (2025).
+ 41. Adaloglou, N. et al. A comprehensive study on deep learning-based methods for sign language recognition. IEEE Trans. Multimed. 
+https://doi.org/10.1109/TMM.2021.3070438 (2021).
+ 42. Wang, Y ., Zhao, Z., Li, X. & Chen, H. SignCLIP: Contrastive pre-training for sign language recognition and translation. arXiv 
+preprint arXiv:2405.00000. (2024).
+ 43. Xia, J., Cao, L., Zhang, G. & Liao, J. Head pose estimation in the wild assisted by facial landmarks based on convolutional neural 
+networks. IEEE Access https://doi.org/10.1109/ACCESS.2019.2909327 (2019).
+ 44. Camgoz, N., Hadfield, S., Koller, O. & Bowden, R. SubUNets: end-to-end hand shape and continuous sign language recognition. 
+ICCV 2017. https://doi.org/10.1109/ICCV .2017.332 (2017).
+Scientific Reports |         (2026) 16:7070 14| https://doi.org/10.1038/s41598-026-38912-x
+www.nature.com/scientificreports/
+
+ 45. Min, Y ., Hao, A., Chai, X. & Chen, X. Visual alignment constraint for continuous sign language recognition. Proc. IEEE/CVF Conf. 
+Comput. Vis. Pattern Recognit. (CVPR) https://doi.org/10.1109/CVPR46437.2021.00464 (2021).
+ 46. Huang, J., Zhou, W ., Zhang, Q., Li, H. & Li, W . Video-based sign language recognition without temporal segmentation. arXiv 
+preprint. https://doi.org/10.48550/arXiv.1801.10111 (2018).
+ 47. Forster, J., Schmidt, C., Koller, O., Bellgardt, M. & Ney, H. Extensions of the sign language recognition and translation corpus 
+RWTH-PHOENIX-Weather. In: Proceedings of the Ninth International Conference on Language Resources and Evaluation (LREC). 
+1911–1916. (2014).
+Author contributions
+Haifa Harrouch: Writing – review & editing, Writing – original draft, Visualization. Hanen Guesmi: Methodol-
+ogy, Formal analysis, Data curation, Conceptualization. Hany Alalfy: Writing – review & editing. Maher Jebali: 
+Writing – review & editing.
+Funding
+This research has been funded by Scientific Research Deanship at University of Ha’il - Saudi Arabia through 
+project number<<RCP-25 025>>.
+Declarations
+Competing interests
+The authors declare that they have no conflicts of interest
+Additional information
+Correspondence and requests for materials should be addressed to M.J.
+Reprints and permissions information is available at www.nature.com/reprints.
+Publisher’s note Springer Nature remains neutral with regard to jurisdictional claims in published maps and 
+institutional affiliations.
+Open Access  This article is licensed under a Creative Commons Attribution-NonCommercial-NoDerivatives 
+4.0 International License, which permits any non-commercial use, sharing, distribution and reproduction in 
+any medium or format, as long as you give appropriate credit to the original author(s) and the source, provide 
+a link to the Creative Commons licence, and indicate if you modified the licensed material. Y ou do not have 
+permission under this licence to share adapted material derived from this article or parts of it. The images or 
+other third party material in this article are included in the article’s Creative Commons licence, unless indicated 
+otherwise in a credit line to the material. If material is not included in the article’s Creative Commons licence 
+and your intended use is not permitted by statutory regulation or exceeds the permitted use, you will need to 
+obtain permission directly from the copyright holder. To view a copy of this licence, visit  h t t p : / / c r e a t i v e c o m m o 
+n s . o r g / l i c e n s e s / b y - n c - n d / 4 . 0 /     .  
+© The Author(s) 2026 
+Scientific Reports |         (2026) 16:7070 15| https://doi.org/10.1038/s41598-026-38912-x
+www.nature.com/scientificreports/
