@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 from pathlib import Path
 
 import torch
@@ -11,6 +12,8 @@ from tqdm import tqdm
 from .data import SignManifestDataset, collate_sign_batch
 from .metrics import word_error_rate
 from .model import TSCNN, TSCNNConfig, collapse_ctc_path, greedy_ctc_paths
+
+logger = logging.getLogger(__name__)
 
 
 class RandomSmokeDataset(Dataset):
@@ -42,6 +45,7 @@ def make_model(args: argparse.Namespace) -> TSCNN:
         separate_channels=args.separate_channels,
         joint_channels=args.joint_channels,
         temporal_entities=args.temporal_entities,
+        temporal_kernel_size=args.temporal_kernel_size,
         blstm_hidden_size=args.blstm_hidden_size,
         dropout=args.dropout,
         fem_weight=args.fem_weight,
@@ -64,6 +68,18 @@ def training_step(
     output = model(manual, head)
     log_probs = output["log_probs"]
     output_lengths = model.output_lengths(input_lengths)
+
+    # Warn when temporal downsampling makes CTC infeasible (output < target length).
+    # CTCLoss with zero_infinity=True silently returns 0 in this case, masking training failures.
+    if (output_lengths < target_lengths).any():
+        logger.warning(
+            "Some output_lengths (%s) are shorter than target_lengths (%s). "
+            "CTC loss will be zeroed for those samples (zero_infinity=True). "
+            "Consider reducing --temporal-entities or using longer input sequences.",
+            output_lengths.tolist(),
+            target_lengths.tolist(),
+        )
+
     ctc = ctc_loss(log_probs.transpose(0, 1), targets, output_lengths, target_lengths)
     fem_targets = greedy_ctc_paths(log_probs.detach())
     fem = model.fem.loss(output["fem_logits"], fem_targets, blank_id=model.config.blank_id)
@@ -77,13 +93,20 @@ def evaluate(model: TSCNN, loader: DataLoader, device: torch.device) -> float:
     references: list[list[int]] = []
     hypotheses: list[list[int]] = []
     for batch in loader:
+        input_lengths = batch["input_lengths"].to(device)
         output = model(batch["manual"].to(device), batch["head"].to(device))
+        # Compute valid output lengths so padded timesteps are excluded from decoding.
+        output_lengths = model.output_lengths(input_lengths).cpu()
         paths = greedy_ctc_paths(output["log_probs"]).cpu()
         offset = 0
         for idx, target_length in enumerate(batch["target_lengths"].tolist()):
             references.append(batch["targets"][offset : offset + target_length].tolist())
             offset += target_length
-            hypotheses.append(collapse_ctc_path(paths[idx].tolist(), blank_id=model.config.blank_id))
+            # Trim path to valid frames only before CTC collapse to avoid decoding padding.
+            valid_len = int(output_lengths[idx])
+            hypotheses.append(
+                collapse_ctc_path(paths[idx, :valid_len].tolist(), blank_id=model.config.blank_id)
+            )
     return word_error_rate(references, hypotheses)
 
 
@@ -124,9 +147,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--separate-channels", type=int, default=1024)
     parser.add_argument("--joint-channels", type=int, default=256)
     parser.add_argument("--temporal-entities", type=int, default=3)
+    parser.add_argument("--temporal-kernel-size", type=int, default=3)
     parser.add_argument("--blstm-hidden-size", type=int, default=512)
     parser.add_argument("--dropout", type=float, default=0.5)
     parser.add_argument("--fem-weight", type=float, default=1.0)
+    parser.add_argument("--clip-grad-norm", type=float, default=5.0,
+                        help="Max gradient norm for clipping (0 to disable).")
     parser.add_argument("--epochs", type=int, default=60)
     parser.add_argument("--batch-size", type=int, default=2)
     parser.add_argument("--lr", type=float, default=1e-5)
@@ -137,6 +163,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     args = parse_args()
     device = torch.device(args.device)
     model = make_model(args).to(device)
@@ -155,6 +182,9 @@ def main() -> None:
             optimizer.zero_grad(set_to_none=True)
             loss, parts = training_step(model, batch, ctc_loss, device)
             loss.backward()
+            # Gradient clipping prevents LSTM exploding gradients during CTC training.
+            if args.clip_grad_norm > 0:
+                nn.utils.clip_grad_norm_(model.parameters(), args.clip_grad_norm)
             optimizer.step()
             total_loss += float(loss.detach())
             progress.set_postfix(loss=f"{float(loss.detach()):.3f}", ctc=f"{parts['ctc']:.3f}", fem=f"{parts['fem']:.3f}")
